@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Random Fact Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: #1a202c;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+            position: relative;
+        }
+
+        body::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #1a202c, #3a506b, #1a202c);
+            background-size: 400% 400%;
+            animation: gradient-animation 15s ease infinite;
+            z-index: -1;
+            opacity: 0.8;
+        }
+
+        @keyframes gradient-animation {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .btn {
+            background-image: linear-gradient(to right, #6b46c1, #5a67d8);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .btn:hover {
+            transform: translateY(-4px) scale(1.05);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.5);
+            background-image: linear-gradient(to right, #5a67d8, #6b46c1);
+        }
+        .btn:disabled {
+            background-image: none;
+            background-color: #4a5568;
+            cursor: not-allowed;
+            box-shadow: none;
+            transform: none;
+        }
+        #factCanvas {
+            background-image: linear-gradient(to bottom right, #2d3748, #1a202c);
+            border: 2px solid #4a5568;
+            box-shadow: 0 0 15px #4a5568;
+            transition: box-shadow 0.3s ease;
+            animation: pulse-glow 2s infinite alternate;
+        }
+        
+        @keyframes pulse-glow {
+            0% { box-shadow: 0 0 15px #4a5568; }
+            100% { box-shadow: 0 0 25px #5a67d8; }
+        }
+
+        .app-container {
+            background-color: rgba(45, 55, 72, 0.9);
+            border: 1px solid #4a5568;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            position: relative;
+            z-index: 10;
+        }
+        .text-4xl {
+            font-size: 2.5rem;
+        }
+        .fact-text-container {
+            animation: fact-fade-in 0.8s ease-out forwards;
+        }
+        @keyframes fact-fade-in {
+            0% { opacity: 0; transform: translateY(20px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+        
+        .button-group-container {
+            display: flex;
+            transition: all 0.5s ease-in-out;
+            width: 100%;
+        }
+        
+        .button-group-container.initial-state {
+            width: 50%;
+        }
+
+        .button-group-container.initial-state > #generateBtn {
+            border-radius: 9999px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container p-8 rounded-2xl w-full max-w-4xl text-center">
+        <h1 class="text-4xl font-extrabold text-gray-100 mb-6 drop-shadow-lg">Discover a New Fact!</h1>
+
+        <canvas id="factCanvas" class="w-full h-56 rounded-xl mb-8 fact-text-container"></canvas>
+        
+        <div class="flex flex-col sm:flex-row justify-center items-stretch space-y-4 sm:space-y-0 sm:space-x-4">
+            <button id="generateBtn" class="btn text-white font-bold py-4 px-8 rounded-full transition-all duration-300 transform flex-1">
+                Generate New Fact
+            </button>
+            <button id="aiFactCheckBtn" class="btn text-white font-bold py-4 px-8 rounded-full transition-all duration-300 transform flex-1 hidden">
+                AI Fact Check
+            </button>
+        </div>
+
+        <div id="message" class="mt-6 text-gray-400 font-medium fact-text-container"></div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const canvas = document.getElementById('factCanvas');
+            const ctx = canvas.getContext('2d');
+            const generateBtn = document.getElementById('generateBtn');
+            const aiFactCheckBtn = document.getElementById('aiFactCheckBtn');
+            const messageEl = document.getElementById('message');
+
+            let currentFactText = '';
+            let isAnimating = false;
+
+            const setCanvasSize = () => {
+                const rect = canvas.parentElement.getBoundingClientRect();
+                canvas.width = rect.width;
+                canvas.height = 224;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+            };
+
+            const drawText = (text, opacity, font, color) => {
+                const maxWidth = canvas.width - 40;
+                const lineHeight = 32;
+                
+                let words = text.split(' ');
+                let line = '';
+                let lines = [];
+
+                ctx.font = font;
+                ctx.fillStyle = `rgba(${color}, ${opacity})`;
+
+                for (let i = 0; i < words.length; i++) {
+                    const testLine = line + words[i] + ' ';
+                    const metrics = ctx.measureText(testLine);
+                    const testWidth = metrics.width;
+                    if (testWidth > maxWidth && i > 0) {
+                        lines.push(line);
+                        line = words[i] + ' ';
+                    } else {
+                        line = testLine;
+                    }
+                }
+                lines.push(line);
+
+                let y = canvas.height / 2 - (lines.length - 1) * (lineHeight / 2);
+                
+                lines.forEach((l, index) => {
+                    ctx.fillText(l.trim(), canvas.width / 2, y + index * lineHeight);
+                });
+            };
+
+            function drawInitialText() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                drawText('Click the button to reveal a fact!', 1, '20px Poppins, sans-serif', '160, 174, 192');
+            }
+
+            const fadeOut = (callback) => {
+                if (!currentFactText) {
+                    callback();
+                    return;
+                }
+                isAnimating = true;
+                let opacity = 1;
+                const animate = () => {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    drawText(currentFactText, opacity, '600 22px Poppins, sans-serif', '203, 213, 224');
+                    opacity -= 0.05;
+                    if (opacity > 0) {
+                        requestAnimationFrame(animate);
+                    } else {
+                        isAnimating = false;
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+                        callback();
+                    }
+                };
+                requestAnimationFrame(animate);
+            };
+
+            const fadeIn = (newFactText) => {
+                isAnimating = true;
+                let opacity = 0;
+                const animate = () => {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    drawText(newFactText, opacity, '600 22px Poppins, sans-serif', '203, 213, 224');
+                    opacity += 0.05;
+                    if (opacity < 1) {
+                        requestAnimationFrame(animate);
+                    } else {
+                        isAnimating = false;
+                        currentFactText = newFactText;
+                        aiFactCheckBtn.classList.remove('hidden');
+                    }
+                };
+                requestAnimationFrame(animate);
+            };
+
+            const fetchAndAnimateFact = async () => {
+                generateBtn.disabled = true;
+                aiFactCheckBtn.disabled = true;
+                messageEl.innerHTML = '';
+                
+                // Display loading text clearly
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                drawText('Loading...', 1, '20px Poppins, sans-serif', '160, 174, 192');
+
+                try {
+                    const response = await fetch('https://uselessfacts.jsph.pl/random.json?language=en');
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! Status: ${response.status}`);
+                    }
+                    const data = await response.json();
+                    
+                    if (data && data.text) {
+                        fadeIn(data.text);
+                    } else {
+                        throw new Error('Fact data is missing or invalid.');
+                    }
+                } catch (error) {
+                    console.error('Error fetching fact:', error);
+                    drawText('Oops! Could not fetch a fact.', 1, '600 22px Poppins, sans-serif', '203, 213, 224');
+                    messageEl.innerHTML = `<div class="p-6 rounded-xl text-left bg-gray-700">
+                                <h2 class="font-bold text-lg text-gray-100 mb-2">Fact Check Results</h2>
+                                <p class="text-sm text-gray-300 leading-relaxed">Failed to load fact. Please try again.</p>
+                            </div>`;
+                } finally {
+                    generateBtn.disabled = false;
+                    aiFactCheckBtn.disabled = false;
+                }
+            };
+            
+            const aiFactCheck = async () => {
+                aiFactCheckBtn.disabled = true;
+                messageEl.innerHTML = `<div class="p-6 bg-gray-700 rounded-xl text-left">
+                                <h2 class="font-bold text-lg text-gray-100 mb-2">Fact Check Results</h2>
+                                <p class="text-sm text-gray-300 leading-relaxed">Thinking...</p>
+                            </div>`;
+                
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: `Please fact check the following statement. State whether the fact is true or false in the first sentence. Then, provide a concise summary of your findings in 2-3 sentences.
+\n\nStatement: ${currentFactText}` }] }],
+                    tools: [{ "google_search": {} }],
+                    systemInstruction: {
+                        parts: [{ text: "Act as a diligent and unbiased fact-checker." }]
+                    },
+                };
+
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    const result = await response.json();
+                    const candidate = result.candidates?.[0];
+
+                    if (candidate && candidate.content?.parts?.[0]?.text) {
+                        const text = candidate.content.parts[0].text;
+                        
+                        const lowerCaseText = text.toLowerCase();
+                        let resultClasses = 'bg-gray-700 border-gray-600'; 
+                        if (lowerCaseText.includes('is true') || lowerCaseText.includes('is correct') || lowerCaseText.includes('is accurate') || lowerCaseText.includes('confirmed')) {
+                            resultClasses = 'bg-green-700 border-green-500';
+                        } else if (lowerCaseText.includes('is false') || lowerCaseText.includes('is misleading') || lowerCaseText.includes('not accurate') || lowerCaseText.includes('disputed')) {
+                            resultClasses = 'bg-red-700 border-red-500';
+                        }
+                        
+                        messageEl.innerHTML = `
+                            <div class="p-6 rounded-xl text-left ${resultClasses}">
+                                <h2 class="font-bold text-lg text-gray-100 mb-2">Fact Check Results</h2>
+                                <p class="text-sm text-gray-300 leading-relaxed">${text}</p>
+                            </div>
+                        `;
+                    } else {
+                        throw new Error('API response is missing content.');
+                    }
+                } catch (error) {
+                    console.error('Error during AI fact check:', error);
+                    messageEl.innerHTML = `<div class="p-6 bg-gray-700 rounded-xl text-left">
+                                <h2 class="font-bold text-lg text-gray-100 mb-2">Fact Check Results</h2>
+                                <p class="text-sm text-gray-300 leading-relaxed">Failed to perform AI fact check. Please try again later.</p>
+                            </div>`;
+                } finally {
+                    aiFactCheckBtn.disabled = false;
+                }
+            };
+
+            // Event listeners
+            generateBtn.addEventListener('click', () => {
+                if (!isAnimating) {
+                    fadeOut(fetchAndAnimateFact);
+                }
+            });
+
+            aiFactCheckBtn.addEventListener('click', aiFactCheck);
+
+            // Initial state calls
+            setCanvasSize();
+            drawInitialText();
+            window.addEventListener('resize', setCanvasSize);
+        });
+    </script>
+</body>
+</html>
